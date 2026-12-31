@@ -46,7 +46,7 @@ jobs:
         run: |
           curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/legacy/kernel/setup.sh" | bash -s "${{ github.event.inputs.ksun_ref || 'legacy' }}"
           find drivers/kernelsu/ -name '*.[ch]' -exec sed -i 's|<linux/sched/signal.h>|<linux/sched.h>|g' {} +
-          find drivers/kernelsu/ -name '*.[ch]' -exec sed -i 's|\b__poll_t\b|unsigned int|g; s|\bEPOLLIN\b|POLLIN|g; s|\bEPOLLRDNORM\b|POLLRDNORM|g; s|\bEPOLLOUT\b|POLLOUT|g; s|\bEPOLLERR\b|POLLERR|g; s|\bEPOLLHUP\b|POLLHUP|g' {} +
+          sed -i 's|\b__poll_t\b|unsigned int|g; s|\bEPOLLIN\b|POLLIN|g; s|\bEPOLLRDNORM\b|POLLRDNORM|g; s|\bEPOLLOUT\b|POLLOUT|g; s|\bEPOLLERR\b|POLLERR|g; s|\bEPOLLHUP\b|POLLHUP|g' drivers/kernelsu/policy/uid_policy.c
           sed -i '1i #include <linux/vmalloc.h>' drivers/kernelsu/infra/symbol_resolver.c
           sed -i 's|kvmalloc_array(count, sizeof(\*ctx->entries), GFP_KERNEL)|vmalloc((count) * sizeof(*ctx->entries))|g; s|kvfree(ctx->entries)|vfree(ctx->entries)|g' drivers/kernelsu/infra/symbol_resolver.c
           sed -i '1i #include <linux/vmalloc.h>' drivers/kernelsu/policy/uid_policy.c
