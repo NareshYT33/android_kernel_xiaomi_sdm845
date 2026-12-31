@@ -26,12 +26,11 @@ jobs:
 
       - name: Install build dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            bc bison build-essential ccache cpio curl flex git \
-            libssl-dev libelf-dev libncurses5-dev python3 \
-            gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi \
-            unzip zip zstd tar xz-utils
+          sudo sed -i 's|azure.archive.ubuntu.com|archive.ubuntu.com|g' /etc/apt/sources.list || true
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y --no-install-recommends \
+            bc bison flex libssl-dev libelf-dev libncurses5-dev \
+            gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi cpio zstd zip unzip
 
       - name: Download Clang 14.0.6 (ZyCromerZ)
         run: |
