@@ -33,10 +33,10 @@ jobs:
             gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi \
             unzip zip zstd tar xz-utils
 
-      - name: Download AOSP Clang 14 (r450784e)
+      - name: Download Clang 14.0.6 (ZyCromerZ)
         run: |
           mkdir -p "$HOME/toolchains/clang"
-          curl -LSs "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r450784e.tar.gz" \
+          curl -LSs "https://github.com/ZyCromerZ/Clang/releases/download/14.0.6-20261022-release/Clang-14.0.6-20261022.tar.gz" \
             -o /tmp/clang.tar.gz
           tar -xzf /tmp/clang.tar.gz -C "$HOME/toolchains/clang"
           rm -f /tmp/clang.tar.gz
