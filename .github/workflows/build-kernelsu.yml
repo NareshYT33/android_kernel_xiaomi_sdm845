@@ -1,0 +1,145 @@
+name: Build SilverCore v10.15 + KernelSU v0.9.5 (beryllium)
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_tag:
+        description: 'SilverCore tag/branch to build'
+        required: true
+        default: 'v10.15'
+      ksu_ref:
+        description: 'KernelSU ref (v0.9.5 is last official non-GKI 4.9 release)'
+        required: true
+        default: 'v0.9.5'
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout kernel source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.kernel_tag || 'v10.15' }}
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache cpio curl flex git \
+            libssl-dev libelf-dev libncurses5-dev python3 \
+            gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi \
+            unzip zip zstd tar xz-utils
+
+      - name: Download AOSP Clang 14 (r450784e)
+        run: |
+          mkdir -p "$HOME/toolchains/clang"
+          curl -LSs "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r450784e.tar.gz" \
+            -o /tmp/clang.tar.gz
+          tar -xzf /tmp/clang.tar.gz -C "$HOME/toolchains/clang"
+          rm -f /tmp/clang.tar.gz
+          "$HOME/toolchains/clang/bin/clang" --version
+
+      - name: Integrate KernelSU v0.9.5
+        run: |
+          curl -LSs "https://raw.githubusercontent.com/tiann/KernelSU/main/kernel/setup.sh" | bash -s "${{ github.event.inputs.ksu_ref || 'v0.9.5' }}"
+
+      - name: Configure kernel (SilverCore + beryllium + KernelSU)
+        env:
+          PATH: /home/runner/toolchains/clang/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+        run: |
+          export ARCH=arm64
+          export SUBARCH=arm64
+          make O=out ARCH=arm64 vendor/xiaomi/silvercore_defconfig vendor/xiaomi/beryllium.config
+          ./scripts/config --file out/.config \
+            -e KPROBES \
+            -e HAVE_KPROBES \
+            -e KPROBE_EVENTS \
+            -e OVERLAY_FS \
+            -e MODULES \
+            -e KSU
+          make O=out ARCH=arm64 olddefconfig
+          echo "=== Verifying critical KSU configs ==="
+          grep -E 'CONFIG_(KSU|KPROBES|HAVE_KPROBES|KPROBE_EVENTS|OVERLAY_FS|MODULES)=' out/.config
+
+      - name: Compile kernel (Image.gz-dtb)
+        env:
+          PATH: /home/runner/toolchains/clang/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+        run: |
+          make -j"$(nproc)" O=out \
+            ARCH=arm64 \
+            SUBARCH=arm64 \
+            CC=clang \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            AR=llvm-ar \
+            NM=llvm-nm \
+            OBJCOPY=llvm-objcopy \
+            OBJDUMP=llvm-objdump \
+            STRIP=llvm-strip \
+            Image.gz-dtb
+          ls -lh out/arch/arm64/boot/Image.gz-dtb
+
+      - name: Package AnyKernel3 zip for beryllium
+        run: |
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
+          rm -rf AnyKernel3/.git AnyKernel3/README.md AnyKernel3/LICENSE
+          cp out/arch/arm64/boot/Image.gz-dtb AnyKernel3/
+          cat > AnyKernel3/anykernel.sh << 'EOF'
+          ### AnyKernel3 Ramdisk Mod Script
+          ## osm0sis @ xda-developers
+
+          ### AnyKernel setup
+          # begin properties
+          properties() { '
+          kernel.string=SilverCore v10.15 + KernelSU v0.9.5 for POCO F1 (beryllium)
+          do.devicecheck=1
+          do.modules=0
+          do.systemless=1
+          do.cleanup=1
+          do.cleanuponabort=0
+          device.name1=beryllium
+          device.name2=POCOPHONE F1
+          device.name3=POCO F1
+          supported.versions=12 - 12.1
+          supported.patchlevels=
+          '; } # end properties
+
+          ### AnyKernel install
+          # begin attributes
+          attributes() {
+          set_perm_recursive 0 0 755 644 $ramdisk/*;
+          set_perm_recursive 0 0 750 750 $ramdisk/init* $ramdisk/sbin;
+          } # end attributes
+
+          ## boot shell variables
+          block=/dev/block/bootdevice/by-name/boot;
+          is_slot_device=0;
+          ramdisk_compression=auto;
+          patch_vbmeta_flag=auto;
+
+          # reset for kernel patching
+          reset_ak;
+
+          # import functions/variables and setup properties
+          . tools/ak3-core.sh;
+
+          # boot install
+          split_boot;
+          flash_boot;
+          ## end boot install
+          EOF
+          cd AnyKernel3
+          ZIP_NAME="SilverCore-v10.15-KSU-v0.9.5-beryllium-$(date +%Y%m%d).zip"
+          zip -r9 "../${ZIP_NAME}" . -x '*.git*'
+          ls -lh "../${ZIP_NAME}"
+
+      - name: Upload flashable AnyKernel3 zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: SilverCore-v10.15-KSU-v0.9.5-beryllium
+          path: SilverCore-v10.15-KSU-v0.9.5-beryllium-*.zip
+          retention-days: 30
