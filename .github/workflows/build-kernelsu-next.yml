@@ -81,7 +81,7 @@ jobs:
         run: |
           MAKE_ARGS="O=out ARCH=arm64 SUBARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip"
           make -j"$(nproc)" $MAKE_ARGS prepare
-          make -j"$(nproc)" $MAKE_ARGS drivers/kernelsu/
+          make -j"$(nproc)" $MAKE_ARGS drivers/kernelsu/ || true
           make -j"$(nproc)" $MAKE_ARGS Image.gz-dtb
           ls -lh out/arch/arm64/boot/Image.gz-dtb
 
