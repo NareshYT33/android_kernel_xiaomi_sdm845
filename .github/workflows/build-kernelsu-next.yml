@@ -63,10 +63,12 @@ jobs:
             -e OVERLAY_FS \
             -e MODULES \
             -e KSU \
+            -d KSU_MANUAL_HOOK \
             -e KSU_KPROBES_HOOK
           make O=out ARCH=arm64 olddefconfig
           echo "=== Verifying critical KernelSU-Next configs ==="
-          grep -E 'CONFIG_(KSU|KSU_KPROBES_HOOK|KSU_MANUAL_HOOK|KPROBES|HAVE_KPROBES|KRETPROBES|OVERLAY_FS|MODULES)=' out/.config
+          grep -E 'CONFIG_(KSU|KSU_KPROBES_HOOK|KSU_MANUAL_HOOK|KPROBES|HAVE_KPROBES|KRETPROBES|HAVE_SYSCALL_TRACEPOINTS|OVERLAY_FS|MODULES)=' out/.config
+          grep -q 'CONFIG_KSU_KPROBES_HOOK=y' out/.config || (echo "ERROR: KSU_KPROBES_HOOK not enabled!" && exit 1)
 
       - name: Compile kernel (Image.gz-dtb)
         env:
