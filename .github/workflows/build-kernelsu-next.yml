@@ -8,9 +8,9 @@ on:
         required: true
         default: 'v10.15'
       ksun_ref:
-        description: 'KernelSU-Next branch/tag'
+        description: 'KernelSU-Next tag (v1.0.9 uses prctl ABI for 4.9)'
         required: true
-        default: 'legacy'
+        default: 'v1.0.9'
 
 jobs:
   build:
@@ -41,17 +41,11 @@ jobs:
           rm -f /tmp/clang.tar.gz
           "$HOME/toolchains/clang/bin/clang" --version
 
-      - name: Integrate KernelSU-Next (legacy)
+      - name: Integrate KernelSU-Next v1.0.9 (prctl ABI)
         run: |
-          curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/legacy/kernel/setup.sh" | bash -s "${{ github.event.inputs.ksun_ref || 'legacy' }}"
-          find drivers/kernelsu/ -name '*.[ch]' -exec sed -i 's|<linux/sched/signal.h>|<linux/sched.h>|g' {} +
-          sed -i 's|\b__poll_t\b|unsigned int|g; s|\bEPOLLIN\b|POLLIN|g; s|\bEPOLLRDNORM\b|POLLRDNORM|g; s|\bEPOLLOUT\b|POLLOUT|g; s|\bEPOLLERR\b|POLLERR|g; s|\bEPOLLHUP\b|POLLHUP|g' drivers/kernelsu/policy/uid_policy.c
-          sed -i '1i #include <linux/vmalloc.h>' drivers/kernelsu/infra/symbol_resolver.c
-          sed -i 's|kvmalloc_array(count, sizeof(\*ctx->entries), GFP_KERNEL)|vmalloc((count) * sizeof(*ctx->entries))|g; s|kvfree(ctx->entries)|vfree(ctx->entries)|g' drivers/kernelsu/infra/symbol_resolver.c
-          sed -i '1i #include <linux/vmalloc.h>' drivers/kernelsu/policy/uid_policy.c
-          sed -i 's|kvmalloc_array(capacity, sizeof(\*entries), GFP_KERNEL)|vmalloc((capacity) * sizeof(*entries))|g; s|kvfree(entries)|vfree(entries)|g' drivers/kernelsu/policy/uid_policy.c
+          curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/v1.0.9/kernel/setup.sh" | bash -s "${{ github.event.inputs.ksun_ref || 'v1.0.9' }}"
 
-      - name: Configure kernel (SilverCore + beryllium + KernelSU-Next)
+      - name: Configure kernel (SilverCore + beryllium + KernelSU-Next v1.0.9)
         env:
           PATH: /home/runner/toolchains/clang/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
         run: |
@@ -61,18 +55,14 @@ jobs:
           ./scripts/config --file out/.config \
             -e KPROBES \
             -e HAVE_KPROBES \
-            -e KRETPROBES \
-            -e HAVE_KRETPROBES \
-            -e HAVE_SYSCALL_TRACEPOINTS \
-            -e KPROBE_EVENTS \
             -e OVERLAY_FS \
             -e MODULES \
             -e KSU \
-            -d KSU_MANUAL_HOOK \
-            -e KSU_KPROBES_HOOK
+            -e KSU_KPROBES_HOOK \
+            -e KSU_LSM_SECURITY_HOOKS
           make O=out ARCH=arm64 olddefconfig
           echo "=== Verifying critical KernelSU-Next configs ==="
-          grep -E 'CONFIG_(KSU|KSU_KPROBES_HOOK|KSU_MANUAL_HOOK|KPROBES|HAVE_KPROBES|KRETPROBES|HAVE_SYSCALL_TRACEPOINTS|OVERLAY_FS|MODULES)=' out/.config
+          grep -E 'CONFIG_(KSU|KSU_KPROBES_HOOK|KSU_LSM_SECURITY_HOOKS|KPROBES|HAVE_KPROBES|OVERLAY_FS|MODULES)=' out/.config
           grep -q 'CONFIG_KSU_KPROBES_HOOK=y' out/.config || (echo "ERROR: KSU_KPROBES_HOOK not enabled!" && exit 1)
 
       - name: Compile kernel (Image.gz-dtb)
@@ -97,7 +87,7 @@ jobs:
           ### AnyKernel setup
           # begin properties
           properties() { '
-          kernel.string=SilverCore v10.15 + KernelSU-Next (legacy) for POCO F1 (beryllium)
+          kernel.string=SilverCore v10.15 + KernelSU-Next v1.0.9 for POCO F1 (beryllium)
           do.devicecheck=1
           do.modules=0
           do.systemless=1
@@ -132,13 +122,13 @@ jobs:
           ## end boot install
           EOF
           cd AnyKernel3
-          ZIP_NAME="SilverCore-v10.15-KSUNext-beryllium-$(date +%Y%m%d).zip"
+          ZIP_NAME="SilverCore-v10.15-KSUNext-v1.0.9-beryllium-$(date +%Y%m%d).zip"
           zip -r9 "../${ZIP_NAME}" . -x '*.git*'
           ls -lh "../${ZIP_NAME}"
 
       - name: Upload flashable AnyKernel3 zip
         uses: actions/upload-artifact@v4
         with:
-          name: SilverCore-v10.15-KSUNext-beryllium
-          path: SilverCore-v10.15-KSUNext-beryllium-*.zip
+          name: SilverCore-v10.15-KSUNext-v1.0.9-beryllium
+          path: SilverCore-v10.15-KSUNext-v1.0.9-beryllium-*.zip
           retention-days: 30
